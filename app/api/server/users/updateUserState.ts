@@ -1,6 +1,11 @@
-import type { IAuthFormData, IUserEntity } from 'oneentry/types';
+import type { FormDataType, IUserEntity } from 'oneentry/types';
 
 import { getApi, isError } from '@/app/api/api/api';
+import {
+  getNotificationEmail,
+  LOGIN_EMAIL_MARKER,
+  NOTIFICATION_EMAIL_MARKER,
+} from '@/app/api/utils/getNotificationEmail';
 import type { CartLedger, FavLedger } from '@/app/store/utils/ledger';
 import {
   cartActiveProducts,
@@ -43,16 +48,22 @@ export const updateUserState = async ({
     return false;
   }
 
-  const formData: IAuthFormData[] = fresh.formData
-    .map((item) => {
+  const formData: FormDataType[] = fresh.formData
+    .map((item): FormDataType | undefined => {
       if (item.marker === 'otp_code') {
         return undefined;
       }
       return { marker: item.marker, type: 'string', value: item.value };
     })
-    .filter((item): item is IAuthFormData => item !== undefined);
+    .filter((item): item is FormDataType => item !== undefined);
 
-  const email = fresh.formData.find((item) => item.marker === 'email_reg');
+  const valueOf = (marker: string): unknown =>
+    fresh.formData.find((item) => item.marker === marker)?.value;
+  const email = getNotificationEmail(
+    valueOf(NOTIFICATION_EMAIL_MARKER),
+    valueOf(LOGIN_EMAIL_MARKER),
+    fresh.identifier,
+  );
   const phone = fresh.formData.find((item) => item.marker === 'phone_reg');
 
   /**
@@ -74,7 +85,7 @@ export const updateUserState = async ({
       cartMeta: mergedCart,
     },
     notificationData: {
-      email: (email?.value as string) || '',
+      email,
       phonePush: [],
       phoneSMS: (phone?.value as string) || '',
     },

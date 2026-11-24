@@ -6,6 +6,7 @@ import { memo, useContext, useEffect, useState } from 'react';
 
 import { getApi } from '@/app/api/api/api';
 import { useGetProductsByIdsQuery } from '@/app/api/api/RTKApi';
+import { parseProductNotification } from '@/app/api/utils/parseProductNotification';
 import { useAppSelector } from '@/app/store/hooks';
 import { AuthContext } from '@/app/store/providers/AuthContext';
 import { selectFavoritesItems } from '@/app/store/reducers/FavoritesSlice';
@@ -70,23 +71,16 @@ const FavoritesPage = ({ lang, dict }: SimplePageProps): JSX.Element => {
     }
 
     /** Listen for product update notifications */
-    ws.on('notification', async (res) => {
+    ws.on('notification', (res) => {
       /** Process product data from notification */
-      if (res?.product) {
-        const product = {
-          ...res.product,
-          attributeValues: res.product?.attributes,
-        };
-
-        /** Extract and parse the new price from product attributes */
-        const newPrice = parseInt(product?.attributeValues?.price?.value, 10);
-
-        /** Update the product updates map with new price and status */
+      const update = parseProductNotification(res);
+      if (update) {
+        /** Store the new price and status in a map merged with API data */
         setUpdatedProducts((prev) => ({
           ...prev,
-          [product.id]: {
-            price: newPrice,
-            statusIdentifier: res?.product?.status?.identifier,
+          [update.id]: {
+            price: update.price,
+            statusIdentifier: update.statusIdentifier,
           },
         }));
       }

@@ -1,20 +1,22 @@
 /* eslint-disable jsdoc/no-undefined-types */
 'use client';
 
-import type {
-  FormDataType,
-  IAuthFormData,
-  IFormAttribute,
-} from 'oneentry/types';
+import type { FormDataType, IFormAttribute } from 'oneentry/types';
 import type { FormEvent, JSX, Key } from 'react';
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 
-import { getApi } from '@/app/api/api/api';
+import { getApi, isError as isApiError } from '@/app/api/api/api';
 import { useGetFormByMarkerQuery } from '@/app/api/api/RTKApi';
+import {
+  getNotificationEmail,
+  LOGIN_EMAIL_MARKER,
+  NOTIFICATION_EMAIL_MARKER,
+} from '@/app/api/utils/getNotificationEmail';
 import { useAppSelector } from '@/app/store/hooks';
 import { AuthContext } from '@/app/store/providers/AuthContext';
 import type { FormProps } from '@/app/types/global';
+import { getApiErrorMessage } from '@/app/utils/getApiErrorMessage';
 import FormAnimations from '@/components/forms/animations/FormAnimations';
 
 import AuthError from '../pages/AuthError';
@@ -110,8 +112,8 @@ const UserForm = ({ lang, dict }: FormProps): JSX.Element => {
             ).trim()
           : '';
 
-        const formData: IAuthFormData[] = attributes
-          .map((field: IFormAttribute) => {
+        const formData: FormDataType[] = attributes
+          .map((field: IFormAttribute): FormDataType | null => {
             /**
              * The password must never travel in `formData`: that payload is
              * ordinary profile data, so a password sent there is stored in the
@@ -126,6 +128,18 @@ const UserForm = ({ lang, dict }: FormProps): JSX.Element => {
               return null;
             }
             const fieldData = fields[field.marker as keyof typeof fields];
+            /**
+             * The login field is not part of the stored profile, so it comes
+             * back empty; sending it as `''` fails the whole update with
+             * `400 Login value ('email_reg') must be a non-empty string`.
+             * It is sent only when the user actually typed a new login.
+             */
+            if (
+              field.isLogin === true &&
+              !String(fieldData?.value ?? '').trim()
+            ) {
+              return null;
+            }
             if (fieldData) {
               return {
                 marker: field.marker,
@@ -135,11 +149,18 @@ const UserForm = ({ lang, dict }: FormProps): JSX.Element => {
             }
             return null;
           })
-          .filter((el): el is IAuthFormData => el !== null);
+          .filter((el): el is FormDataType => el !== null);
 
         /** Update user with Users API. Sends the prepared form data to update the user's profile information */
         if (user?.formIdentifier) {
-          await getApi().Users.updateUser({
+          /** Notification e-mail field resolved by its SDK flag, marker as fallback. */
+          const notificationMarker =
+            attributes.find((field) => field.isNotificationEmail === true)
+              ?.marker ?? NOTIFICATION_EMAIL_MARKER;
+          const fieldValue = (marker: string): unknown =>
+            fields[marker as keyof typeof fields]?.value;
+
+          const result = await getApi().Users.updateUser({
             formIdentifier: user.formIdentifier,
             formData,
             /**
@@ -157,12 +178,22 @@ const UserForm = ({ lang, dict }: FormProps): JSX.Element => {
                 }
               : {}),
             notificationData: {
-              email: String(fields['email_reg']?.value || ''),
+              email: getNotificationEmail(
+                fieldValue(notificationMarker),
+                formDataMap[notificationMarker]?.value,
+                fieldValue(LOGIN_EMAIL_MARKER),
+                user.identifier,
+              ),
               phonePush: [],
               phoneSMS: String(fields['phone_reg']?.value || ''),
             },
+            /** Merge patch: an empty object keeps the stored cart/favorites. */
             state: {},
           });
+          /** `isShell` returns the API error as a value — do not report it as saved. */
+          if (isApiError(result)) {
+            throw new Error(getApiErrorMessage(result));
+          }
         }
         refreshUser();
         setError('');
@@ -175,7 +206,7 @@ const UserForm = ({ lang, dict }: FormProps): JSX.Element => {
         setError(e.message);
       }
     },
-    [data, fields, user, refreshUser],
+    [data, fields, formDataMap, user, refreshUser],
   );
 
   /** Show loader while form data is being fetched */

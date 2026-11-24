@@ -169,7 +169,7 @@ const CommentForm = memo(
             ],
             formModuleConfigId: moduleFormConfig.id,
             moduleEntityIdentifier: product.id.toString(),
-            replayTo: review.id.toString(),
+            replayTo: review.id,
             /** Respects the admin panel's premoderation switch — see the helper. */
             status: reviewSubmissionStatus(product, moduleFormConfig.id),
           });

@@ -111,8 +111,12 @@ const FormInput = (field: FormInputProps): JSX.Element => {
         : 'password'
       : fieldType || 'text';
 
-  /* Check if the field is required based on validators */
-  const required = field?.validators?.['requiredValidator']?.strict || false;
+  /* Check if the field is required based on validators (SDK allows `{ strict }` or a plain boolean) */
+  const requiredValidator = field?.validators?.['requiredValidator'];
+  const required =
+    typeof requiredValidator === 'boolean'
+      ? requiredValidator
+      : requiredValidator?.strict || false;
 
   /**
    * Sync local state when fieldData is cleared from the Redux store.

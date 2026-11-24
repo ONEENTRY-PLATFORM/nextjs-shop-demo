@@ -5,9 +5,21 @@ import { cache } from 'react';
 import { getApi, isError } from '@/app/api/api/api';
 import { toLangCode } from '@/app/types/enum';
 
+/** Total attempts (first try plus retries) for one page read. */
+const PAGE_FETCH_ATTEMPTS = 3;
+
+/** Base backoff between page read attempts; multiplied by the attempt number. */
+const PAGE_RETRY_DELAY_MS = 250;
+
 /**
  * Cross-request Data Cache layer: stores the page in the Next.js Data Cache
  * with a TTL and tags so repeat requests skip the OneEntry round-trip.
+ *
+ * A transient CMS failure (the platform intermittently answers `200` with an
+ * HTML page instead of JSON under the prerender burst, CMS-957) is retried
+ * before it is returned: the home page calls `notFound()` on any error, and
+ * one such answer during `next build` baked `/en` and `/fr` as 404 until the
+ * first ISR revalidation.
  * @param   {string}          url  - Page URL.
  * @param   {string}          lang - Current language shortcode.
  * @returns {Promise<object>}      Envelope with PageEntity object.
@@ -23,13 +35,28 @@ const fetchPageByUrl = unstable_cache(
   }> => {
     const langCode = toLangCode(lang);
 
-    const data = await getApi().Pages.getPageByUrl(url, langCode);
+    let lastError: IError | undefined;
+    for (let attempt = 0; attempt < PAGE_FETCH_ATTEMPTS; attempt++) {
+      const data = await getApi().Pages.getPageByUrl(url, langCode);
 
-    if (isError(data)) {
-      return { isError: true, error: data };
+      if (!isError(data)) {
+        return { isError: false, page: data };
+      }
+
+      /** 404/403 are facts about the page, not a CMS hiccup — no retry. */
+      if (data.statusCode === 404 || data.statusCode === 403) {
+        return { isError: true, error: data };
+      }
+
+      lastError = data;
+      if (attempt < PAGE_FETCH_ATTEMPTS - 1) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, PAGE_RETRY_DELAY_MS * (attempt + 1)),
+        );
+      }
     }
 
-    return { isError: false, page: data };
+    return lastError ? { isError: true, error: lastError } : { isError: true };
   },
   ['oneentry-getPageByUrl'],
   { revalidate: 60, tags: ['oneentry', 'oneentry-pages'] },

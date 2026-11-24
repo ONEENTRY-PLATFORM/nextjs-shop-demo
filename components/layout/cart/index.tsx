@@ -6,6 +6,7 @@ import { useContext, useEffect, useState } from 'react';
 
 import { getApi } from '@/app/api/api/api';
 import { useGetProductsByIdsQuery } from '@/app/api/api/RTKApi';
+import { parseProductNotification } from '@/app/api/utils/parseProductNotification';
 import { useAppDispatch, useAppSelector } from '@/app/store/hooks';
 import { AuthContext } from '@/app/store/providers/AuthContext';
 import {
@@ -141,24 +142,16 @@ const CartPage = ({
       return;
     }
 
-    ws.on('notification', async (res) => {
-      if (res?.product) {
-        const product = {
-          ...res.product,
-          attributeValues: res.product?.attributes,
-        };
-
-        const newPrice = parseInt(product?.attributeValues?.price?.value, 10);
-
-        /**
-         * Update product price and status on receiving a notification
-         * Store updates in a map to be merged with API data
-         */
+    ws.on('notification', (res) => {
+      /** Process product data from notification */
+      const update = parseProductNotification(res);
+      if (update) {
+        /** Store the new price and status in a map merged with API data */
         setUpdatedProducts((prev) => ({
           ...prev,
-          [product.id]: {
-            price: newPrice,
-            statusIdentifier: res?.product?.status?.identifier,
+          [update.id]: {
+            price: update.price,
+            statusIdentifier: update.statusIdentifier,
           },
         }));
       }

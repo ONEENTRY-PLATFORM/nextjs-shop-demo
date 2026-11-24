@@ -115,7 +115,17 @@ export async function goToProductReviews(
  */
 export async function expandReviewsList(page: Page): Promise<void> {
   const leave = getLeaveReviewTrigger(page);
-  if (await leave.isVisible().catch(() => false)) {
+  const expandedChevron = page.locator(`${REVIEWS.toggleChevron}.rotate-180`);
+  /**
+   * "Already expanded" is read from the chevron, NOT from "Leave review" being
+   * visible. The server HTML paints the section open, and GSAP collapses it only
+   * after hydration — so on a fast-painting, slow-hydrating production build the
+   * button IS visible for a moment right after load. Trusting that skipped the
+   * expand, the next click hit a not-yet-hydrated button, and then GSAP hid it:
+   * every later click timed out. The chevron's `rotate-180` is React state, so it
+   * only appears once the section is really open and interactive.
+   */
+  if ((await expandedChevron.count()) > 0 && (await leave.isVisible())) {
     return; // already expanded
   }
   const toggle = getReviewsToggle(page);
@@ -128,7 +138,6 @@ export async function expandReviewsList(page: Page): Promise<void> {
   // timeouts). Gate on the toggle's own expanded state instead: the chevron gains
   // `rotate-180` the moment `state` flips true, so we click only while still
   // collapsed, then simply wait the animation out.
-  const expandedChevron = page.locator(`${REVIEWS.toggleChevron}.rotate-180`);
   await expect(async () => {
     if ((await expandedChevron.count()) === 0) {
       // Short per-attempt budget, failures swallowed: the section is animating, Playwright's
@@ -136,6 +145,10 @@ export async function expandReviewsList(page: Page): Promise<void> {
       // there past the test timeout — which leaves `toPass` no second attempt at all.
       await toggle.click({ timeout: 4000 }).catch(() => {});
     }
+    // The chevron, not "Leave review", proves the click landed: a click before
+    // hydration is dropped, yet the server-painted button still looks visible
+    // until GSAP collapses it — so retry until React has flipped the state.
+    await expect(expandedChevron).toHaveCount(1, { timeout: 2000 });
     await expect(leave).toBeVisible({ timeout: 4000 });
   }).toPass({ timeout: 20000 });
   // Let the expand height/translate animation settle so a follow-up click on a
