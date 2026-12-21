@@ -49,7 +49,7 @@ const ProductCard = ({
   } = product;
 
   /* Get product title from localized information */
-  const title = localizeInfos?.title;
+  const title = localizeInfos?.title ?? '';
 
   /* Extract localized text for out of stock */
   const { out_of_stock_button } = dict;

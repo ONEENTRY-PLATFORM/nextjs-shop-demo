@@ -46,12 +46,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   if (pathnameIsMissingLocale) {
     const locale = getLocale(request);
-    return NextResponse.redirect(
-      new URL(
-        `/${locale}${pathname.startsWith('/') ? '' : '/'}${pathname}`,
-        request.url,
-      ),
+    const url = new URL(
+      `/${locale}${pathname.startsWith('/') ? '' : '/'}${pathname}`,
+      request.url,
     );
+    /**
+     * Keep the query string: a link such as `/?utm_source=…&visitor_id=…` must
+     * reach the localized page with its campaign tags (see ConsentAnalytics).
+     */
+    url.search = request.nextUrl.search;
+
+    return NextResponse.redirect(url);
   }
 
   return NextResponse.next();

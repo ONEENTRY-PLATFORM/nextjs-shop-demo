@@ -92,12 +92,16 @@ const ResetPasswordForm = ({
         /** Set loading state to indicate form submission in progress */
         setLoading(true);
 
-        /** Call API to change user's password */
+        /**
+         * Call API to change user's password.
+         * SDK ≥ 1.0.191 order: marker, login, event, code, password, repeat[, type].
+         * `type` moved to the end and is ignored by the API, so it is not passed —
+         * the old position would send `1` as the one-time code.
+         */
         const result = await getApi().AuthProvider.changePassword(
           'email',
           email_reg.value as string,
           'reg',
-          1,
           otp_code.value.toString(),
           password_reg.value as string,
           password_confirm.value as string,

@@ -22,7 +22,7 @@ const CarouselItemImage = ({
   item: IProductsEntity;
 }): JSX.Element => {
   /** Extract product title from localized information */
-  const title = item.localizeInfos.title;
+  const title = item.localizeInfos?.title ?? '';
   /** Extract product image URL from product attributes */
   const pic = item.attributeValues.pic;
 

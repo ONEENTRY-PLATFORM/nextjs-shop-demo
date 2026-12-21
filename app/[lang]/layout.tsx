@@ -12,6 +12,7 @@ import StoreProvider from '@/app/store/providers/StoreProvider';
 import ClientProviders from '@/components/ClientProviders';
 import BottomMenu from '@/components/layout/bottom-menu';
 import Breadcrumbs from '@/components/layout/breadcrumbs';
+import ConsentAnalytics from '@/components/layout/consent-analytics';
 import Footer from '@/components/layout/footer';
 import Header from '@/components/layout/header';
 import NavigationMenu from '@/components/layout/main-menu';
@@ -92,21 +93,31 @@ export default async function RootLayout({
   return (
     <html lang={lang}>
       <body className={lato.className + ' flex min-h-screen flex-col'}>
-        <StoreProvider>
-          <AuthProvider langCode={langCode}>
-            <OpenDrawerProvider>
-              <Header />
-              <NavigationMenu />
-              <Breadcrumbs />
-              <main className="grow">
-                <ClientProviders>{children}</ClientProviders>
-              </main>
-              <Footer />
-              <BottomMenu />
-              <Modal lang={lang} dict={dict} />
-            </OpenDrawerProvider>
-          </AuthProvider>
-        </StoreProvider>
+        {/*
+          Visit-consent banner and visit counter of the public demo. Inert on
+          any other host name, so clones of this template show no banner and
+          count no visits.
+        */}
+        <ConsentAnalytics
+          site="demo-shop.1entry.cloud"
+          onlyOnHost="demo-shop.1entry.cloud"
+        >
+          <StoreProvider>
+            <AuthProvider langCode={langCode}>
+              <OpenDrawerProvider>
+                <Header />
+                <NavigationMenu />
+                <Breadcrumbs />
+                <main className="grow">
+                  <ClientProviders>{children}</ClientProviders>
+                </main>
+                <Footer />
+                <BottomMenu />
+                <Modal lang={lang} dict={dict} />
+              </OpenDrawerProvider>
+            </AuthProvider>
+          </StoreProvider>
+        </ConsentAnalytics>
       </body>
     </html>
   );
